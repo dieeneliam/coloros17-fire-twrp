@@ -165,23 +165,25 @@ else
     done
 fi
 
-# Verify ZIP structure before touching any block device
+# Verify ZIP structure before touching any block device (single central-dir scan for fast adb sideload)
 ZIP_LIST="$($UNZIP_BIN -l "$ZIPFILE" 2>/dev/null || true)"
+HAS_SUPER_GZ=0
 HAS_SUPER=0
 HAS_LOGICAL=0
 case "$ZIP_LIST" in
-    *images/super.img*) HAS_SUPER=1 ;;
+    *images/super.img.gz*) HAS_SUPER_GZ=1; HAS_SUPER=1 ;;
+    *images/super.img*)    HAS_SUPER=1 ;;
 esac
 case "$ZIP_LIST" in
     *images/system.img*) HAS_LOGICAL=1 ;;
 esac
 
 if [ "$HAS_SUPER" != "1" ] && [ "$HAS_LOGICAL" != "1" ]; then
-    abort "ZIP is missing both images/super.img and images/system.img!"
+    abort "ZIP is missing images/super.img.gz, images/super.img, and images/system.img!"
 fi
 
 if [ "$DRY_RUN" = "1" ]; then
-    ui_print "[DRY-RUN] Verified TWRP ZIP integrity (has_super=${HAS_SUPER}, has_logical=${HAS_LOGICAL}),"
+    ui_print "[DRY-RUN] Verified TWRP ZIP integrity (has_super=${HAS_SUPER}, fast_gz=${HAS_SUPER_GZ}, has_logical=${HAS_LOGICAL}),"
     ui_print "[DRY-RUN] device guard, battery check, and display/RAM/NFC auto-detection."
     set_progress 1.00
     exit 0
@@ -208,41 +210,74 @@ fi
 set_progress 0.25
 
 # ------------------------------------------------------------------------------
-# 5. Zero-/tmp-OOM Flash of `super` (Sparse simg2img on Disk Scratch or lptools)
+# 5. Fast Single-Pass Zero-/tmp-OOM Flash of `super` (Optimized for adb sideload)
 # ------------------------------------------------------------------------------
-if [ "$HAS_SUPER" = "1" ]; then
-    # Detect whether images/super.img is Android sparse (magic 3a ff 26 ed) or raw
+if [ "$HAS_SUPER_GZ" = "1" ]; then
+    GZIP_BIN=""
+    if command -v pigz >/dev/null 2>&1; then
+        GZIP_BIN="pigz"
+    elif command -v gzip >/dev/null 2>&1; then
+        GZIP_BIN="gzip"
+    elif command -v busybox >/dev/null 2>&1; then
+        GZIP_BIN="busybox gzip"
+    else
+        abort "TWRP is missing gzip required for fast single-pass super.img.gz streaming!"
+    fi
+    case "$ZIPFILE" in
+        /sideload/*)
+            ui_print "[FAST-SIDELOAD] Single-pass streaming super.img.gz directly to eMMC (0 scratch copy)..."
+            ;;
+        *)
+            ui_print "[FLASH] Single-pass streaming super.img.gz -> /dev/block/by-name/super (0 scratch copy)..."
+            ;;
+    esac
+    ERRFILE="/tmp/cos17_stream_err"
+    rm -f "$ERRFILE"
+    { $UNZIP_BIN -p "$ZIPFILE" "images/super.img.gz" || echo "unzip" > "$ERRFILE"; } | \
+    { $GZIP_BIN -dc || echo "gzip" > "$ERRFILE"; } | \
+    dd of=/dev/block/by-name/super ibs=65536 obs=4194304 || echo "dd" > "$ERRFILE"
+    if [ -s "$ERRFILE" ]; then
+        FAIL_STAGE="$(cat "$ERRFILE")"
+        rm -f "$ERRFILE"
+        abort "Streaming super.img.gz failed at stage: ${FAIL_STAGE} (corrupt transfer or USB disconnect!)"
+    fi
+    rm -f "$ERRFILE"
+    sync
+    ui_print "[OK] Dynamic super partition flashed in single pass with CRC32 verified."
+    set_progress 0.78
+elif [ "$HAS_SUPER" = "1" ]; then
+    # Fallback for legacy sparse or raw images/super.img packages
     MAGIC="$($UNZIP_BIN -p "$ZIPFILE" "images/super.img" 2>/dev/null | dd bs=4 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')"
     if [ "$MAGIC" = "3aff26ed" ]; then
         command -v simg2img >/dev/null 2>&1 || abort "TWRP is missing simg2img required for sparse super.img!"
-        # Pick real disk scratch directory (NEVER /tmp RAMFS on 4 GB Redmi 12 4G!)
         SCRATCH_DIR=""
         for cand in "$(dirname "$ZIPFILE")/.cos17_tmp" "/data/local/tmp/.cos17_tmp" "/external_sd/.cos17_tmp" "/usb_otg/.cos17_tmp"; do
             parent="$(dirname "$cand")"
+            case "$parent" in /sideload*) continue ;; esac
             if [ -d "$parent" ] && [ -w "$parent" ]; then
                 SCRATCH_DIR="$cand"
                 break
             fi
         done
-        [ -n "$SCRATCH_DIR" ] || abort "No writable storage found for sparse super.img scratch (place ZIP on exFAT microSD/OTG or internal storage)."
+        [ -n "$SCRATCH_DIR" ] || abort "No writable storage found for sparse super.img scratch."
         rm -rf "$SCRATCH_DIR" && mkdir -p "$SCRATCH_DIR"
         ui_print "[FLASH] Extracting sparse images/super.img to disk scratch (${SCRATCH_DIR})..."
-        $UNZIP_BIN -o "$ZIPFILE" "images/super.img" -d "$SCRATCH_DIR" >/dev/null || { rm -rf "$SCRATCH_DIR"; abort "Failed extracting images/super.img (insufficient free space on storage?)"; }
-        ui_print "[FLASH] Writing super.img -> /dev/block/by-name/super via simg2img (3-5 min)..."
+        $UNZIP_BIN -o "$ZIPFILE" "images/super.img" -d "$SCRATCH_DIR" >/dev/null || { rm -rf "$SCRATCH_DIR"; abort "Failed extracting images/super.img"; }
+        ui_print "[FLASH] Writing super.img -> /dev/block/by-name/super via simg2img..."
         simg2img "$SCRATCH_DIR/images/super.img" /dev/block/by-name/super || { rm -rf "$SCRATCH_DIR"; abort "simg2img failed writing /dev/block/by-name/super"; }
         rm -rf "$SCRATCH_DIR"
         sync
         ui_print "[OK] Dynamic super partition flashed cleanly via simg2img."
     else
         ui_print "[FLASH] Streaming raw images/super.img directly to /dev/block/by-name/super..."
-        $UNZIP_BIN -p "$ZIPFILE" "images/super.img" | dd of=/dev/block/by-name/super bs=4194304 || \
+        $UNZIP_BIN -p "$ZIPFILE" "images/super.img" | dd of=/dev/block/by-name/super ibs=65536 obs=4194304 || \
             abort "Failed streaming super.img to /dev/block/by-name/super"
         sync
         ui_print "[OK] Dynamic super partition flashed cleanly."
     fi
     set_progress 0.78
 else
-    command -v lptools >/dev/null 2>&1 || abort "Logical-only ZIP requires lptools in TWRP (use super.img TWRP ZIP build instead)."
+    command -v lptools >/dev/null 2>&1 || abort "Logical-only ZIP requires lptools in TWRP (use super TWRP ZIP build instead)."
     ui_print "[FLASH] Updating slot _a logical partitions via lptools..."
     for part in system system_ext product vendor vendor_dlkm system_dlkm odm_dlkm; do
         case "$ZIP_LIST" in
@@ -250,7 +285,7 @@ else
                 ui_print "  -> Streaming ${part}_a..."
                 lptools map "${part}_a" 2>/dev/null || true
                 [ -e "/dev/block/mapper/${part}_a" ] || abort "Failed to map /dev/block/mapper/${part}_a"
-                $UNZIP_BIN -p "$ZIPFILE" "images/${part}.img" | dd of="/dev/block/mapper/${part}_a" bs=4194304 || \
+                $UNZIP_BIN -p "$ZIPFILE" "images/${part}.img" | dd of="/dev/block/mapper/${part}_a" ibs=65536 obs=4194304 || \
                     abort "Failed streaming ${part}.img"
                 sync
                 ;;

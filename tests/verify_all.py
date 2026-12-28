@@ -174,7 +174,7 @@ def test_full_twrp_zip_build_and_installer() -> None:
                 "META-INF/com/android/metadata",
                 "checksums.sha256",
                 "coloros17_fire_manifest.json",
-                "images/super.img",
+                "images/super.img.gz",
                 "images/boot.img",
                 "images/vendor_boot.img",
                 "images/dtbo.img",
@@ -212,7 +212,7 @@ def test_full_twrp_zip_build_and_installer() -> None:
         })
         res_ok = subprocess.run(["/bin/sh", str(installer), "3", "1", str(out_zip)], env=env_fire, capture_output=True, text=True)
         assert res_ok.returncode == 0, f"TWRP installer dry-run failed: {res_ok.stdout}\n{res_ok.stderr}"
-        assert "has_super=1" in res_ok.stdout
+        assert "has_super=1" in res_ok.stdout and "fast_gz=1" in res_ok.stdout
         prof_text = prof_out.read_text()
         assert "persist.vendor.fire.panel.rev=0c" in prof_text
         assert "persist.vendor.fire.ram_tier=8gb" in prof_text

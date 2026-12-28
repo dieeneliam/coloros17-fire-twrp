@@ -446,11 +446,26 @@ def pack_erofs_image(
     print(f"[OK] Verified EROFS image: {out_img.name} ({out_img.stat().st_size / (1024**2):.2f} MiB, sha256={sha256_file(out_img)[:12]}..)")
 
 
-def build_super_image(tools: dict[str, str], dyn_images: dict[str, Path], out_super: Path) -> None:
-    """Build compact Android sparse Virtual A/B super.img with exact Redmi 12 4G (fire) geometry."""
+def build_super_image(
+    tools: dict[str, str],
+    dyn_images: dict[str, Path],
+    out_super: Path,
+    fast_sideload: bool = True,
+) -> Path:
+    """Build verified Virtual A/B super image for Redmi 12 4G (fire).
+
+    When fast_sideload=True (default), outputs `super.img.gz` trimmed cleanly right after
+    the last allocated LP extent (4 MiB aligned) and compressed with `pigz -1`/`gzip -1`
+    so TWRP & `adb sideload` stream directly into `/dev/block/by-name/super` in a single pass
+    with ZERO disk scratch copy and ~1.4 GiB smaller USB transfer.
+    """
     out_super.parent.mkdir(parents=True, exist_ok=True)
     if out_super.exists():
         out_super.unlink()
+
+    sparse_tmp = out_super.with_suffix(".sparse.img") if fast_sideload else out_super
+    if sparse_tmp.exists():
+        sparse_tmp.unlink()
 
     cmd = [
         tools["lpmake"],
@@ -475,22 +490,42 @@ def build_super_image(tools: dict[str, str], dyn_images: dict[str, Path], out_su
             cmd.extend(["--partition", f"{part}_a:readonly:0:{DYNAMIC_GROUP_NAME}_a"])
         cmd.extend(["--partition", f"{part}_b:readonly:0:{DYNAMIC_GROUP_NAME}_b"])
 
-    cmd.extend(["--output", str(out_super)])
-    print("[SUPER] Building Virtual A/B sparse super.img via AOSP 15 lpmake...")
+    cmd.extend(["--output", str(sparse_tmp)])
+    print("[SUPER] Building Virtual A/B super image via AOSP 15 lpmake...")
     subprocess.check_call(cmd)
 
-    # Verify LP geometry & extents via simg2img (filesystem-sparse) -> lpdumps
+    # Verify LP geometry & extents via simg2img -> lpdumps
     verify_raw = out_super.with_suffix(".verify_raw.img")
     try:
-        subprocess.check_call([tools["simg2img"], str(out_super), str(verify_raw)])
+        subprocess.check_call([tools["simg2img"], str(sparse_tmp), str(verify_raw)])
         dump_out = subprocess.check_output([tools["lpdumps"], str(verify_raw)], text=True)
         for token in (f"{DYNAMIC_GROUP_NAME}_a", "system_a", "virtual_ab_device", str(SUPER_SIZE_BYTES)):
             if token not in dump_out:
                 raise RuntimeError(f"lpdumps verification failed: missing {token!r}")
+
+        if fast_sideload:
+            # Find highest allocated LP sector so we never waste USB/eMMC time streaming trailing 2 GiB of zeros
+            max_sector = 2048
+            for m in re.finditer(r"super:\s+(\d+)\s+\.\.\s+(\d+):", dump_out):
+                max_sector = max(max_sector, int(m.group(2)))
+            used_bytes = ((max_sector * 512 + (4 * 1024 * 1024 - 1)) // (4 * 1024 * 1024)) * (4 * 1024 * 1024)
+            used_bytes = min(used_bytes, SUPER_SIZE_BYTES)
+            os.truncate(verify_raw, used_bytes)
+            compressor = shutil.which("pigz") or shutil.which("gzip")
+            if not compressor:
+                raise RuntimeError("Neither pigz nor gzip found for fast-sideload super.img.gz")
+            print(f"[SUPER] Trimmed unused trailing zero slack -> {used_bytes / (1024**2):.1f} MiB; compressing via {Path(compressor).name} -1...")
+            with out_super.open("wb") as fout:
+                subprocess.check_call([compressor, "-1", "-c", str(verify_raw)], stdout=fout)
+            print(f"[OK] Built verified fast-sideload {out_super.name} ({out_super.stat().st_size / (1024**2):.2f} MiB)")
+        else:
+            print(f"[OK] Verified sparse super.img via simg2img + lpdumps (size={out_super.stat().st_size / (1024**2):.2f} MiB)")
     finally:
         if verify_raw.exists():
             verify_raw.unlink()
-    print(f"[OK] Verified sparse super.img via simg2img + lpdumps (size={out_super.stat().st_size / (1024**2):.2f} MiB)")
+        if fast_sideload and sparse_tmp.exists():
+            sparse_tmp.unlink()
+    return out_super
 
 
 def package_twrp_zip(
@@ -501,16 +536,17 @@ def package_twrp_zip(
     metadata: dict,
     tag: str,
 ) -> None:
-    """Create a TWRP/OrangeFox-compatible zero-/tmp-OOM flashable ZIP."""
+    """Create a TWRP/OrangeFox-compatible fast-sideload zero-/tmp-OOM flashable ZIP."""
     out_zip.parent.mkdir(parents=True, exist_ok=True)
     update_binary = REPO_ROOT / "tools" / "recovery_installer" / "update-binary"
+    super_arcname = "images/super.img.gz" if (super_img is not None and super_img.name.endswith(".gz")) else "images/super.img"
 
     checksum_lines = []
     for name, p in sorted(boot_images.items()):
         if p.exists():
             checksum_lines.append(f"{sha256_file(p)}  images/{name}")
     if super_img is not None and super_img.exists():
-        checksum_lines.append(f"{sha256_file(super_img)}  images/super.img")
+        checksum_lines.append(f"{sha256_file(super_img)}  {super_arcname}")
 
     ota_meta = "\n".join([
         "ota-type=BLOCK",
@@ -539,8 +575,8 @@ def package_twrp_zip(
                 zf.write(img_path, f"images/{name}", compress_type=zipfile.ZIP_STORED)
 
         if super_img is not None and super_img.exists():
-            print(f"[ZIP] Adding verified sparse super.img into TWRP ZIP ({out_zip.name})...")
-            zf.write(super_img, "images/super.img", compress_type=zipfile.ZIP_STORED)
+            print(f"[ZIP] Adding verified {super_arcname} into TWRP ZIP ({out_zip.name})...")
+            zf.write(super_img, super_arcname, compress_type=zipfile.ZIP_STORED)
         else:
             for name, img_path in sorted(logical_images.items()):
                 if img_path.exists():
@@ -560,10 +596,12 @@ def main() -> int:
     ap.add_argument("--tag", default="v1.0-reno14-cos17-fire-universal")
     ap.add_argument("--inplace-donor", action="store_true", help="Modify donor tree in-place instead of copying to work_dir (saves 12+ GiB disk & copy time)")
     ap.add_argument("--compression", default="lz4hc,9", help="mkfs.erofs compression (default: lz4hc,9)")
+    ap.add_argument("--legacy-sparse-super", action="store_true", help="Pack sparse images/super.img instead of fast single-pass images/super.img.gz")
     ap.add_argument("--no-super", action="store_true", help="Skip lpmake super.img assembly and ship logical images (requires lptools in TWRP)")
     args = ap.parse_args()
 
     build_super = not args.no_super
+    fast_sideload = not args.legacy_sparse_super
     tools = check_required_tools(build_super=build_super)
     verify_device_identity_props(args.fire_vendor_dir / "vendor_identity.prop")
 
@@ -626,8 +664,8 @@ def main() -> int:
 
     super_img: Path | None = None
     if build_super:
-        super_img = args.work_dir / "super_sparse_twrp.img"
-        build_super_image(tools, dyn_images, super_img)
+        super_img = args.work_dir / ("super_fast_sideload.img.gz" if fast_sideload else "super_sparse_twrp.img")
+        build_super_image(tools, dyn_images, super_img, fast_sideload=fast_sideload)
 
     boot_images: dict[str, Path] = {}
     vbmeta_dir = args.work_dir / "vbmeta_patched"
@@ -643,7 +681,11 @@ def main() -> int:
 
     manifest = {
         "project": "ColorOS 17 Universal TWRP Port for Xiaomi Redmi 12 4G (fire)",
-        "package_format": "TWRP/OrangeFox Zero-OOM Sparse Super ZIP (Virtual A/B super.img)" if build_super else "TWRP Logical ZIP (lptools)",
+        "package_format": (
+            "TWRP/OrangeFox Fast-Sideload Single-Pass ZIP (gzip-streamed Virtual A/B super.img.gz)"
+            if (build_super and fast_sideload)
+            else ("TWRP/OrangeFox Sparse Super ZIP (Virtual A/B super.img)" if build_super else "TWRP Logical ZIP (lptools)")
+        ),
         "tag": args.tag,
         "donor": "OPPO Reno 14 5G (PLA110_17.0.1.200(CN01) / ColorOS 17 / Android 17)",
         "target": "Xiaomi Redmi 12 4G (fire / MT6768 / HyperOS 2.0 GKI 6.6)",
