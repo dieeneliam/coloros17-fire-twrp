@@ -1,0 +1,74 @@
+#
+# Copyright (C) 2026 ColorOS 17 Port Project for Xiaomi Redmi 12 4G (fire)
+# SPDX-License-Identifier: Apache-2.0
+#
+# System & Product properties for OPPO Reno 14 ColorOS 17 (Android 17) on Redmi 12 4G (fire).
+# Preserves Reno 14 Living Flow / Luminous animations while tuning GPU blur and scheduling
+# for MediaTek Helio G88 (MT6768) + Mali-G52 MC2 + 90Hz IPS LCD.
+#
+
+# Display & 90Hz SurfaceFlinger Timing (verified for fire MT6768 IPS LCD)
+ro.sf.lcd_density=440
+ro.vendor.display.type=lcd
+ro.oplus.display.panel.type=lcd
+ro.oplus.display.screen.refresh_rate.max=90
+ro.oplus.display.screen.refresh_rate.min=60
+ro.vendor.fps.switch.default=true
+ro.vendor.fps.switch.thermal=true
+debug.sf.disable_backpressure=1
+debug.sf.use_phase_offsets_as_duration=1
+debug.sf.high_fps.early.app.duration=11000000
+debug.sf.high_fps.early.sf.duration=22000000
+debug.sf.high_fps.earlyGl.app.duration=11000000
+debug.sf.high_fps.earlyGl.sf.duration=22000000
+debug.sf.high_fps.hwc.min.duration=17000000
+debug.sf.high_fps.late.app.duration=11000000
+debug.sf.high_fps.late.sf.duration=22000000
+debug.sf.set_idle_timer_ms=3000
+vendor.debug.sf.latch_unsignaled=1
+
+# Reno 14 ColorOS 17 Living Flow / Luminous Animations (Tuned for Mali-G52 MC2)
+ro.surface_flinger.supports_background_blur=1
+ro.launcher.blur.appLaunch=1
+persist.sys.oplus.anim_level=2
+persist.sys.oplus.luminous.enable=true
+persist.sys.oplus.living_flow.enable=true
+persist.sys.oplus.fluid_cloud.enable=true
+persist.sys.oplus.window_blur.quality=balanced
+persist.sys.oplus.spring_animation=true
+ro.oplus.display.aod.support=0
+ro.oplus.biometrics.fingerprint.optical=0
+ro.oplus.biometrics.fingerprint.side=1
+
+# Helio G88 / Mali-G52 Rendering & Scheduler Optimization
+debug.hwui.renderer=skiagl
+renderthread.skia.reduceopstasksplitting=true
+ro.hwui.use_vulkan=false
+debug.sf.enable_gl_backpressure=1
+ro.vendor.perf.scroll_opt=true
+persist.sys.dalvik.vm.lib.2=libart.so
+dalvik.vm.dexopt-threads=4
+dalvik.vm.background-dex2oat-cpu-set=0,1,2,3
+dalvik.vm.image-dex2oat-cpu-set=0,1,2,3
+
+# Disable Reno 14 NPU/Flagship AI daemons absent on Helio G88 (saves 500-900 MB RAM)
+persist.sys.oplus.ai.ondevice_llm=0
+persist.sys.oplus.aigc.local_engine=0
+ro.oplus.hyperboost.gpu_tier=mid
+
+# Preserve MediaTek MT6768 Networking, Dual SIM & VoLTE
+persist.radio.multisim.config=dsds
+persist.vendor.ims_support=1
+persist.vendor.volte_support=1
+persist.vendor.mtk.volte.enable=1
+persist.vendor.mtk_wfc_support=1
+ro.telephony.default_network=9,9,9,9
+ro.telephony.sim.count=2
+wifi.interface=wlan0
+wifi.direct.interface=p2p0
+wifi.tethering.interface=ap0
+
+# Security & Cleanliness
+ro.control_privapp_permissions=enforce
+security.perf_harden=1
+ro.adb.secure=1

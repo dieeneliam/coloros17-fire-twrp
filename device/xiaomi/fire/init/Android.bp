@@ -1,0 +1,16 @@
+//
+// Copyright (C) 2026 ColorOS 17 Port Project for Xiaomi Redmi 12 4G (fire)
+// SPDX-License-Identifier: Apache-2.0
+//
+
+cc_library_static {
+    name: "libinit_fire",
+    srcs: ["init_fire.cpp"],
+    recovery_available: true,
+    include_dirs: [
+        "system/core/init",
+    ],
+    shared_libs: [
+        "libbase",
+    ],
+}

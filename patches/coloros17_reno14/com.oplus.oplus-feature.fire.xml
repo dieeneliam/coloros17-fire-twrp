@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (C) 2026 ColorOS 17 Port Project for Xiaomi Redmi 12 4G (fire)
+  SPDX-License-Identifier: Apache-2.0
+
+  ColorOS 17 OPlus Feature Manifest for Xiaomi Redmi 12 4G (fire / MT6768 / Helio G88).
+  Target path in ported system: /my_product/etc/extension/com.oplus.oplus-feature.fire.xml
+
+  Preserves full OPPO Reno 14 ColorOS 17 UI, Living Flow Design, Luminous Rendering Engine
+  animations, Fluid Cloud, Themes/Icons, Widgets, Multitasking, and Game Space while
+  honestly disabling AMOLED/FOD/5G/80W-VOOC hardware features absent on Redmi 12 4G.
+-->
+<oplus-config>
+    <!-- Full ColorOS 17 Reno 14 Animations, Living Flow UI & Fluid Cloud -->
+    <oplus-feature name="oplus.software.display.luminous_rendering_support" />
+    <oplus-feature name="oplus.software.display.living_flow_design" />
+    <oplus-feature name="oplus.software.systemui.fluid_cloud_support" />
+    <oplus-feature name="oplus.software.launcher.spring_animation" />
+    <oplus-feature name="oplus.software.window.parallel_animation" />
+    <oplus-feature name="oplus.software.systemui.gaussian_blur_support" />
+    <oplus-feature name="oplus.software.uxicons.custom_icon_pack" />
+    <oplus-feature name="oplus.software.lockscreen.flux_themes" />
+    <oplus-feature name="oplus.software.smartsidebar.support" />
+    <oplus-feature name="oplus.software.flexible_window.support" />
+    <oplus-feature name="oplus.software.gamespace.hyperboost_lite" />
+    <oplus-feature name="oplus.software.privacy.dashboard_v2" />
+    <oplus-feature name="oplus.software.charging.animation_standard" />
+
+    <!-- 90Hz IPS LCD Display Profile (All 4 fire panels: 0a / 0b / 0c / 0d) -->
+    <oplus-feature name="oplus.software.display.dynamic_fps_switch" />
+    <oplus-feature name="oplus.software.display.multi_device_decrease_refresh_rate" />
+    <oplus-feature name="oplus.software.display.lcd_panel_mode" />
+
+    <!-- Side-Mounted Capacitive Fingerprint (Goodix / FPC on fire) -->
+    <oplus-feature name="oplus.software.fingerprint.side_capacitive" />
+    <oplus-feature name="oplus.software.fingerprint.quick_launch" />
+
+    <!-- Explicitly DISABLE Reno 14 hardware features absent on Redmi 12 4G (no fake hardware) -->
+    <unavailable-oplus-feature name="oplus.software.fingeprint_optical_support" />
+    <unavailable-oplus-feature name="oplus.software.fingeprint_ultrasonic_support" />
+    <unavailable-oplus-feature name="oplus.software.display.aod_support" />
+    <unavailable-oplus-feature name="oplus.software.display.aod_full_screen_support" />
+    <unavailable-oplus-feature name="oplus.software.display.fingerprint_disable_dimlayer" />
+    <unavailable-oplus-feature name="oplus.software.display.hdr10plus_support" />
+    <unavailable-oplus-feature name="oplus.software.display.ltpo_support" />
+    <unavailable-oplus-feature name="oplus.software.charge.supervooc_80w" />
+    <unavailable-oplus-feature name="oplus.software.charge.wireless_charging" />
+    <unavailable-oplus-feature name="oplus.software.radio.support_5g" />
+    <unavailable-oplus-feature name="oplus.software.vibrator_lmvibrator" />
+    <unavailable-oplus-feature name="oplus.software.ai.ondevice_llm_npu" />
+</oplus-config>

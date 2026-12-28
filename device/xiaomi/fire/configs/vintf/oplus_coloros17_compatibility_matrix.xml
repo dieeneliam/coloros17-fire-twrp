@@ -1,0 +1,58 @@
+<!--
+  Copyright (C) 2026 ColorOS 17 Port Project for Xiaomi Redmi 12 4G (fire)
+  SPDX-License-Identifier: Apache-2.0
+
+  Marks OPlus-specific ColorOS 17 vendor AIDL/HIDL interfaces as optional so Android 17
+  VINTF verification succeeds on Xiaomi Redmi 12 4G (fire) stock MediaTek MT6768 vendor
+  without mixing incompatible OPPO Dimensity vendor binaries.
+-->
+<compatibility-matrix version="7.0" type="framework">
+    <hal format="aidl" optional="true">
+        <name>vendor.oplus.hardware.biometrics.fingerprint</name>
+        <version>1-3</version>
+        <interface>
+            <name>IBiometricsFingerprint</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl" optional="true">
+        <name>vendor.oplus.hardware.charge</name>
+        <version>1-3</version>
+        <interface>
+            <name>ICharge</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl" optional="true">
+        <name>vendor.oplus.hardware.displaypanelfeature</name>
+        <version>1-2</version>
+        <interface>
+            <name>IDisplayPanelFeature</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl" optional="true">
+        <name>vendor.oplus.hardware.orms</name>
+        <version>1-2</version>
+        <interface>
+            <name>IOrmsService</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl" optional="true">
+        <name>vendor.oplus.hardware.vibrator</name>
+        <version>1-2</version>
+        <interface>
+            <name>IOplusVibrator</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl" optional="true">
+        <name>vendor.oplus.hardware.performance</name>
+        <version>1-2</version>
+        <interface>
+            <name>IPerformance</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+</compatibility-matrix>

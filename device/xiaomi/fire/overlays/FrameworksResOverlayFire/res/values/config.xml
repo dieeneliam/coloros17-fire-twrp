@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (C) 2026 The LineageOS Project
+  SPDX-License-Identifier: Apache-2.0
+-->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <!-- Bounding path of the punch hole display cutout (center top) -->
+    <string name="config_mainBuiltInDisplayCutout">M 0,0 H -35 V 104 H 35 V 0 H 0 Z</string>
+
+    <!-- Control whether the always on display mode is available (false on IPS LCD to prevent backlight drain/heat) -->
+    <bool name="config_dozeAlwaysOnDisplayAvailable">false</bool>
+
+    <!-- Control whether the always on display mode is enabled by default -->
+    <bool name="config_dozeAlwaysOnEnabled">false</bool>
+
+    <!-- ComponentName of a dream to show whenever the system would otherwise have
+         gone to sleep. Must point to SystemUI's DozeService. -->
+    <string name="config_dozeComponent" translatable="false">com.android.systemui/com.android.systemui.doze.DozeService</string>
+
+    <!-- Power decoupling and display sleep flags -->
+    <bool name="config_dozeAfterScreenOff">false</bool>
+    <bool name="config_powerDecoupleAutoSuspendModeFromDisplay">true</bool>
+    <bool name="config_powerDecoupleInteractiveModeFromDisplay">true</bool>
+    <bool name="config_suspendWhenScreenOffDueToProximity">true</bool>
+
+    <!-- Screen brightness while dozing in a very low power state (tuned for IPS backlight) -->
+    <integer name="config_screenBrightnessDoze">15</integer>
+    <item name="config_screenBrightnessDozeFloat" format="float" type="dimen">0.05</item>
+
+    <!-- Whether the display hardware only has brightness buckets rather than a full range of backlight values -->
+    <bool name="config_displayBrightnessBucketsInDoze">false</bool>
+
+    <!-- Light sensor type and power key behavior -->
+    <string name="config_displayLightSensorType">android.sensor.light</string>
+    <integer name="config_shortPressOnPowerBehavior">1</integer>
+
+    <!-- Hardware auto-brightness levels from stock FrameworkResOverlayExt -->
+    <integer-array name="config_autoBrightnessLevels">
+        <item>128</item>
+        <item>256</item>
+        <item>384</item>
+        <item>512</item>
+        <item>640</item>
+        <item>768</item>
+        <item>896</item>
+        <item>1024</item>
+        <item>2048</item>
+        <item>4096</item>
+        <item>6144</item>
+        <item>8192</item>
+        <item>10240</item>
+        <item>12288</item>
+        <item>14336</item>
+        <item>16384</item>
+        <item>18432</item>
+    </integer-array>
+
+    <!-- Backlight PWM values corresponding to auto brightness levels -->
+    <integer-array name="config_autoBrightnessLcdBacklightValues">
+        <item>8</item>
+        <item>64</item>
+        <item>98</item>
+        <item>104</item>
+        <item>110</item>
+        <item>116</item>
+        <item>122</item>
+        <item>128</item>
+        <item>134</item>
+        <item>182</item>
+        <item>255</item>
+        <item>255</item>
+        <item>255</item>
+        <item>255</item>
+        <item>255</item>
+        <item>255</item>
+        <item>255</item>
+        <item>255</item>
+    </integer-array>
+
+    <!-- Auto-brightness hysteresis thresholds -->
+    <integer-array name="config_ambientThresholdLevels">
+        <item>2</item>
+        <item>10</item>
+        <item>30</item>
+        <item>100</item>
+        <item>800</item>
+        <item>2000</item>
+        <item>4000</item>
+    </integer-array>
+
+    <integer-array name="config_ambientBrighteningThresholds">
+        <item>2</item>
+        <item>6</item>
+        <item>10</item>
+        <item>30</item>
+        <item>100</item>
+        <item>400</item>
+        <item>600</item>
+        <item>1000</item>
+    </integer-array>
+
+    <integer-array name="config_ambientDarkeningThresholds">
+        <item>800</item>
+        <item>800</item>
+        <item>500</item>
+        <item>500</item>
+        <item>500</item>
+        <item>500</item>
+        <item>500</item>
+        <item>500</item>
+    </integer-array>
+
+    <!-- Display refresh rates -->
+    <integer name="config_defaultRefreshRate">0</integer>
+    <integer name="config_defaultPeakRefreshRate">90</integer>
+
+    <!-- Auto-brightness debounce timings -->
+    <integer name="config_autoBrightnessBrighteningLightDebounce">1000</integer>
+    <integer name="config_autoBrightnessDarkeningLightDebounce">1000</integer>
+    <bool name="config_automatic_brightness_available">true</bool>
+
+    <!-- Navigation and gestures -->
+    <bool name="config_showNavigationBar">true</bool>
+    <bool name="config_supportDoubleTapWake">true</bool>
+    <bool name="config_supportsCamToggle">true</bool>
+    <bool name="config_supportsMicToggle">true</bool>
+    <bool name="config_enableMultiUserUI">true</bool>
+    <bool name="config_useDevInputEventForAudioJack">true</bool>
+
+    <!-- Telephony and IMS capabilities -->
+    <bool name="config_carrier_wfc_ims_available">true</bool>
+    <bool name="config_carrier_volte_available">true</bool>
+    <bool name="config_carrier_volte_tty_supported">true</bool>
+    <integer name="config_num_physical_slots">2</integer>
+    <bool name="config_cellBroadcastAppLinks">true</bool>
+
+    <!-- Biometrics: Goodix / FPC fingerprint on side key -->
+    <string-array name="config_biometric_sensors" translatable="false">
+        <item>0:2:15</item>
+    </string-array>
+
+    <!-- Battery and thermal safety -->
+    <integer name="config_shutdownBatteryTemperature">580</integer>
+    <bool name="config_unplugTurnsOnScreen">true</bool>
+    <bool name="config_pinnerHomeApp">true</bool>
+    <bool name="config_enableWifiDisplay">true</bool>
+    <bool name="config_deviceSupportsHighPerfTransitions">true</bool>
+
+    <!-- Haptic feedback patterns -->
+    <integer-array name="config_longPressVibePattern">
+        <item>0</item>
+        <item>1</item>
+        <item>75</item>
+        <item>76</item>
+    </integer-array>
+
+    <integer-array name="config_virtualKeyVibePattern">
+        <item>0</item>
+        <item>30</item>
+        <item>45</item>
+        <item>53</item>
+    </integer-array>
+</resources>

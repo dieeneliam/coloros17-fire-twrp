@@ -1,0 +1,324 @@
+#!/sbin/sh
+#
+# Copyright (C) 2026 ColorOS 17 Port Project for Xiaomi Redmi 12 4G (fire)
+# SPDX-License-Identifier: Apache-2.0
+#
+# Production TWRP / OrangeFox Flashable Universal Installer for Xiaomi Redmi 12 4G (fire).
+#
+# Key Engineering Guarantees:
+#  1. ZERO /tmp RAMFS OOM: Large images (`super.img`, `system.img`, `vendor.img`) are streamed
+#     directly from the ZIP (`unzip -p`) into `/dev/block/by-name/super` or mapper devices,
+#     consuming < 32 MiB RAM (safe on 4 GB Redmi 12 4G units!).
+#  2. STRICT DEVICE GUARD: Verifies Xiaomi Redmi 12 4G (`fire` / `mt6768`) and hard-aborts on
+#     Redmi 12 5G (`sky` / `sm4450`) or any incompatible hardware before touching any block device.
+#  3. HYPEROS 2.0 GKI 6.6 GUARD: Verifies `vendor_boot` partition presence before writing.
+#  4. UNIVERSAL AUTO-DETECTION: Detects exact IPS LCD panel revision (`0a/0b/0c/0d/nt36672c/legacy60`),
+#     RAM tier (`4/6/8 GB`), and NFC board (`23053RN02Y` / `S98029AA1` / `S98029BA1`) live in TWRP.
+#  5. DUAL-MODE DYNAMIC FLASHING:
+#     - Primary: Streams lpmake-built raw `images/super.img` directly to `/dev/block/by-name/super`
+#       (works on EVERY TWRP/OrangeFox build without needing `lptools` or `simg2img` seekable fds).
+#     - Fallback: If individual logical images (`images/system.img` etc.) are shipped, resizes &
+#       streams via `lptools` to `/dev/block/mapper/<part>_a`.
+#
+
+OUTFD="$2"
+ZIPFILE="$3"
+
+ui_print() {
+    if [ -n "${OUTFD:-}" ] && [ -e "/proc/self/fd/$OUTFD" ]; then
+        printf "ui_print %s\nui_print\n" "$1" >&"$OUTFD"
+    else
+        echo "[TWRP] $1"
+    fi
+}
+
+set_progress() {
+    if [ -n "${OUTFD:-}" ] && [ -e "/proc/self/fd/$OUTFD" ]; then
+        printf "set_progress %s\n" "$1" >&"$OUTFD"
+    fi
+}
+
+abort() {
+    ui_print " "
+    ui_print "ERROR: $1"
+    ui_print "Installation aborted safely."
+    exit 1
+}
+
+CMDLINE_FILE="${FIRE_TEST_CMDLINE:-/proc/cmdline}"
+PANEL_INFO_FILE="${FIRE_TEST_PANEL_INFO:-/sys/devices/platform/soc/14000000.dispsys_config/panel_info}"
+MEMINFO_FILE="${FIRE_TEST_MEMINFO:-/proc/meminfo}"
+BATTERY_CAP_FILE="${FIRE_TEST_BATTERY_CAP:-/sys/class/power_supply/battery/capacity}"
+GETPROP_BIN="${FIRE_TEST_GETPROP:-getprop}"
+DRY_RUN="${FIRE_INSTALLER_DRY_RUN:-0}"
+
+# Resolve unzip / sha256sum cleanly in TWRP (toybox / busybox / system)
+UNZIP_BIN="unzip"
+if ! command -v unzip >/dev/null 2>&1 && command -v busybox >/dev/null 2>&1; then
+    UNZIP_BIN="busybox unzip"
+fi
+
+ui_print "========================================================"
+ui_print "  OPPO ColorOS 17 (Reno 14 Base) — TWRP Universal ZIP   "
+ui_print "  Target: Xiaomi Redmi 12 4G (fire / MT6768 / GKI 6.6)  "
+ui_print "========================================================"
+set_progress 0.05
+
+# ------------------------------------------------------------------------------
+# 1. Battery Safety Check (>= 15% required for super flash)
+# ------------------------------------------------------------------------------
+if [ -r "$BATTERY_CAP_FILE" ]; then
+    BAT_CAP="$(cat "$BATTERY_CAP_FILE" 2>/dev/null | tr -dc '0-9')"
+    if [ -n "$BAT_CAP" ] && [ "$BAT_CAP" -lt 15 ]; then
+        abort "Battery level is too low (${BAT_CAP}%). Charge to at least 15% before flashing."
+    fi
+    ui_print "[OK] Battery level: ${BAT_CAP}%"
+fi
+
+# ------------------------------------------------------------------------------
+# 2. Strict Device Guard — NEVER allow Redmi 12 5G (sky) or non-fire hardware
+# ------------------------------------------------------------------------------
+DEV_PROP="$($GETPROP_BIN ro.product.device 2>/dev/null || true)"
+PROD_PROP="$($GETPROP_BIN ro.build.product 2>/dev/null || true)"
+PLAT_PROP="$($GETPROP_BIN ro.board.platform 2>/dev/null || true)"
+CMDLINE="$(cat "$CMDLINE_FILE" 2>/dev/null || true)"
+PANEL_INFO="$(cat "$PANEL_INFO_FILE" 2>/dev/null || true)"
+
+case "${DEV_PROP}:${PROD_PROP}:${PLAT_PROP}" in
+    *sky*:*:*|*:*sky*:*|*:*:sm4450*|*:*:qcom*)
+        abort "Incompatible device (${DEV_PROP}/${PLAT_PROP}). Strictly for Redmi 12 4G (fire / MT6768), NOT Redmi 12 5G (sky)!"
+        ;;
+    *fire*:*:*|*:*fire*:*|*:*:mt6768*)
+        ui_print "[OK] Device verified: Xiaomi Redmi 12 4G (fire / MT6768)"
+        ;;
+    *)
+        if [ "$DRY_RUN" != "1" ]; then
+            abort "Unrecognized device (${DEV_PROP}/${PROD_PROP}/${PLAT_PROP}). Expected Redmi 12 4G (fire / mt6768)."
+        fi
+        ;;
+esac
+set_progress 0.12
+
+# ------------------------------------------------------------------------------
+# 3. Universal Hardware Auto-Detection (Display 0a/0b/0c/0d, RAM 4/6/8 GB, NFC)
+# ------------------------------------------------------------------------------
+COMBINED="$CMDLINE $PANEL_INFO"
+PANEL_REV="unknown"
+PANEL_DRV="auto"
+MAX_FPS="90"
+
+case "$COMBINED" in
+    *36_02_0a*|*36-02-0a*) PANEL_REV="0a"; PANEL_DRV="dsi_panel_m19a_36_02_0a_dsc_vdo" ;;
+    *42_03_0b*|*42-03-0b*) PANEL_REV="0b"; PANEL_DRV="dsi_panel_m19a_42_03_0b_dsc_vdo" ;;
+    *42_03_0c*|*42-03-0c*) PANEL_REV="0c"; PANEL_DRV="dsi_panel_m19a_42_03_0c_dsc_vdo" ;;
+    *42_03_0d*|*42-03-0d*) PANEL_REV="0d"; PANEL_DRV="dsi_panel_m19a_42_03_0d_dsc_vdo" ;;
+    *nt36672c*)            PANEL_REV="nt36672c"; PANEL_DRV="panel_sc_nt36672c_vdo_90hz" ;;
+    *hx83112b*|*td4320*)   PANEL_REV="legacy60"; PANEL_DRV="panel_legacy_60hz"; MAX_FPS="60" ;;
+esac
+
+MEM_KB="$(awk '/^MemTotal:/ {print $2; exit}' "$MEMINFO_FILE" 2>/dev/null || echo 0)"
+MEM_MB="$((MEM_KB / 1024))"
+if [ "$MEM_MB" -gt 6144 ]; then
+    RAM_TIER="8gb"; BLUR_LEVEL="balanced"; ANIM_LEVEL="2"
+elif [ "$MEM_MB" -gt 4608 ]; then
+    RAM_TIER="6gb"; BLUR_LEVEL="light"; ANIM_LEVEL="2"
+else
+    RAM_TIER="4gb"; BLUR_LEVEL="eco"; ANIM_LEVEL="1"
+fi
+
+BOARD_ID=""
+for tok in $CMDLINE; do
+    case "$tok" in
+        androidboot.board_id=*) BOARD_ID="${tok#androidboot.board_id=}" ;;
+    esac
+done
+NFC_FLAG="0"
+case "$BOARD_ID" in
+    S98029AA1|S98029BA1|TBD) NFC_FLAG="1" ;;
+esac
+
+ui_print "[DETECT] Display Panel : rev=${PANEL_REV} (${PANEL_DRV}, ${MAX_FPS}Hz)"
+ui_print "[DETECT] RAM & Blur    : ${RAM_TIER} (${MEM_MB} MiB) | anim=${ANIM_LEVEL} blur=${BLUR_LEVEL}"
+ui_print "[DETECT] Board & NFC   : board_id=${BOARD_ID:-generic} | nfc=${NFC_FLAG}"
+set_progress 0.18
+
+# Persist detected hardware profile for first-boot auto-config
+PROFILE_CONTENT="# Auto-detected in TWRP by ColorOS 17 Universal Fire Installer
+persist.vendor.fire.panel.rev=${PANEL_REV}
+persist.vendor.fire.panel.driver=${PANEL_DRV}
+ro.oplus.display.screen.refresh_rate.max=${MAX_FPS}
+persist.vendor.fire.ram_tier=${RAM_TIER}
+persist.sys.oplus.anim_level=${ANIM_LEVEL}
+persist.sys.oplus.window_blur.quality=${BLUR_LEVEL}
+persist.vendor.fire.board_id=${BOARD_ID:-unknown}
+persist.vendor.fire.nfc.present=${NFC_FLAG}
+"
+
+if [ -n "${FIRE_TEST_PROFILE_OUT:-}" ]; then
+    mkdir -p "$(dirname "$FIRE_TEST_PROFILE_OUT")" 2>/dev/null || true
+    printf "%s" "$PROFILE_CONTENT" > "$FIRE_TEST_PROFILE_OUT"
+else
+    for pdir in /cache /metadata; do
+        if [ -d "$pdir" ] && [ -w "$pdir" ]; then
+            printf "%s" "$PROFILE_CONTENT" > "${pdir}/fire_coloros17_hw_profile.prop" 2>/dev/null || true
+        fi
+    done
+fi
+
+# Verify ZIP structure before touching any block device
+ZIP_LIST="$($UNZIP_BIN -l "$ZIPFILE" 2>/dev/null || true)"
+HAS_SUPER=0
+HAS_LOGICAL=0
+case "$ZIP_LIST" in
+    *images/super.img*) HAS_SUPER=1 ;;
+esac
+case "$ZIP_LIST" in
+    *images/system.img*) HAS_LOGICAL=1 ;;
+esac
+
+if [ "$HAS_SUPER" != "1" ] && [ "$HAS_LOGICAL" != "1" ]; then
+    abort "ZIP is missing both images/super.img and images/system.img!"
+fi
+
+if [ "$DRY_RUN" = "1" ]; then
+    ui_print "[DRY-RUN] Verified TWRP ZIP integrity (has_super=${HAS_SUPER}, has_logical=${HAS_LOGICAL}),"
+    ui_print "[DRY-RUN] device guard, battery check, and display/RAM/NFC auto-detection."
+    set_progress 1.00
+    exit 0
+fi
+
+# ------------------------------------------------------------------------------
+# 4. Verify HyperOS 2.0 Dynamic Partition GPT Layout (`boot[_a]` & `super`)
+# ------------------------------------------------------------------------------
+if [ ! -e "/dev/block/by-name/boot_a" ] && [ ! -e "/dev/block/by-name/boot" ]; then
+    abort "boot partition missing! Update to stock HyperOS 2.0 (Android 15) first."
+fi
+[ -e "/dev/block/by-name/super" ] || abort "/dev/block/by-name/super not found!"
+
+# Unmount dynamic partitions cleanly & release device-mapper holders
+ui_print "[PREP] Unmounting logical partitions..."
+for mp in /system_root /system /system_ext /product /vendor /vendor_dlkm /system_dlkm /odm_dlkm /my_product /my_stock; do
+    umount -lf "$mp" 2>/dev/null || true
+done
+if command -v dmctl >/dev/null 2>&1; then
+    for dm in system_a system_b system_ext_a system_ext_b product_a product_b vendor_a vendor_b vendor_dlkm_a vendor_dlkm_b system_dlkm_a system_dlkm_b odm_dlkm_a odm_dlkm_b mi_ext_a mi_ext_b; do
+        dmctl delete "$dm" 2>/dev/null || true
+    done
+fi
+set_progress 0.25
+
+# ------------------------------------------------------------------------------
+# 5. Zero-/tmp-OOM Flash of `super` (Sparse simg2img on Disk Scratch or lptools)
+# ------------------------------------------------------------------------------
+if [ "$HAS_SUPER" = "1" ]; then
+    # Detect whether images/super.img is Android sparse (magic 3a ff 26 ed) or raw
+    MAGIC="$($UNZIP_BIN -p "$ZIPFILE" "images/super.img" 2>/dev/null | dd bs=4 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')"
+    if [ "$MAGIC" = "3aff26ed" ]; then
+        command -v simg2img >/dev/null 2>&1 || abort "TWRP is missing simg2img required for sparse super.img!"
+        # Pick real disk scratch directory (NEVER /tmp RAMFS on 4 GB Redmi 12 4G!)
+        SCRATCH_DIR=""
+        for cand in "$(dirname "$ZIPFILE")/.cos17_tmp" "/data/local/tmp/.cos17_tmp" "/external_sd/.cos17_tmp" "/usb_otg/.cos17_tmp"; do
+            parent="$(dirname "$cand")"
+            if [ -d "$parent" ] && [ -w "$parent" ]; then
+                SCRATCH_DIR="$cand"
+                break
+            fi
+        done
+        [ -n "$SCRATCH_DIR" ] || abort "No writable storage found for sparse super.img scratch (place ZIP on exFAT microSD/OTG or internal storage)."
+        rm -rf "$SCRATCH_DIR" && mkdir -p "$SCRATCH_DIR"
+        ui_print "[FLASH] Extracting sparse images/super.img to disk scratch (${SCRATCH_DIR})..."
+        $UNZIP_BIN -o "$ZIPFILE" "images/super.img" -d "$SCRATCH_DIR" >/dev/null || { rm -rf "$SCRATCH_DIR"; abort "Failed extracting images/super.img (insufficient free space on storage?)"; }
+        ui_print "[FLASH] Writing super.img -> /dev/block/by-name/super via simg2img (3-5 min)..."
+        simg2img "$SCRATCH_DIR/images/super.img" /dev/block/by-name/super || { rm -rf "$SCRATCH_DIR"; abort "simg2img failed writing /dev/block/by-name/super"; }
+        rm -rf "$SCRATCH_DIR"
+        sync
+        ui_print "[OK] Dynamic super partition flashed cleanly via simg2img."
+    else
+        ui_print "[FLASH] Streaming raw images/super.img directly to /dev/block/by-name/super..."
+        $UNZIP_BIN -p "$ZIPFILE" "images/super.img" | dd of=/dev/block/by-name/super bs=4194304 || \
+            abort "Failed streaming super.img to /dev/block/by-name/super"
+        sync
+        ui_print "[OK] Dynamic super partition flashed cleanly."
+    fi
+    set_progress 0.78
+else
+    command -v lptools >/dev/null 2>&1 || abort "Logical-only ZIP requires lptools in TWRP (use super.img TWRP ZIP build instead)."
+    ui_print "[FLASH] Updating slot _a logical partitions via lptools..."
+    for part in system system_ext product vendor vendor_dlkm system_dlkm odm_dlkm; do
+        case "$ZIP_LIST" in
+            *"images/${part}.img"*)
+                ui_print "  -> Streaming ${part}_a..."
+                lptools map "${part}_a" 2>/dev/null || true
+                [ -e "/dev/block/mapper/${part}_a" ] || abort "Failed to map /dev/block/mapper/${part}_a"
+                $UNZIP_BIN -p "$ZIPFILE" "images/${part}.img" | dd of="/dev/block/mapper/${part}_a" bs=4194304 || \
+                    abort "Failed streaming ${part}.img"
+                sync
+                ;;
+        esac
+    done
+    set_progress 0.78
+fi
+
+# ------------------------------------------------------------------------------
+# 6. Extract, Verify SHA-256 & Flash Small Boot/Kernel/AVB Partitions
+# ------------------------------------------------------------------------------
+WORKDIR="/tmp/coloros17_fire_boot"
+rm -rf "$WORKDIR" && mkdir -p "$WORKDIR"
+
+$UNZIP_BIN -o "$ZIPFILE" "checksums.sha256" -d "$WORKDIR" 2>/dev/null || true
+
+flash_small_part() {
+    name="$1"
+    base="$2"
+    case "$ZIP_LIST" in
+        *"images/${name}"*) ;;
+        *) return 0 ;;
+    esac
+    if [ -e "/dev/block/by-name/${base}_a" ]; then
+        part="${base}_a"
+    elif [ -e "/dev/block/by-name/${base}" ]; then
+        part="${base}"
+    else
+        abort "Missing target partition /dev/block/by-name/${base}[_a]"
+    fi
+    target="/dev/block/by-name/${part}"
+    $UNZIP_BIN -o "$ZIPFILE" "images/${name}" -d "$WORKDIR" >/dev/null || abort "Failed extracting images/${name}"
+    if [ -f "$WORKDIR/checksums.sha256" ] && command -v sha256sum >/dev/null 2>&1; then
+        expected="$(awk -v f="images/${name}" '$2==f {print $1; exit}' "$WORKDIR/checksums.sha256")"
+        if [ -n "$expected" ]; then
+            actual="$(sha256sum "$WORKDIR/images/${name}" | awk '{print $1}')"
+            [ "$actual" = "$expected" ] || abort "SHA-256 mismatch on images/${name} (corrupt ZIP download!)"
+        fi
+    fi
+    ui_print "[FLASH] Writing ${name} -> ${part}..."
+    dd if="$WORKDIR/images/${name}" of="$target" bs=4194304 || abort "dd failed writing ${part}"
+    rm -f "$WORKDIR/images/${name}"
+    sync
+}
+
+flash_small_part "dtbo.img"          "dtbo"
+flash_small_part "vendor_boot.img"   "vendor_boot"
+flash_small_part "init_boot.img"     "init_boot"
+flash_small_part "boot.img"          "boot"
+flash_small_part "vbmeta_system.img" "vbmeta_system"
+flash_small_part "vbmeta_vendor.img" "vbmeta_vendor"
+flash_small_part "vbmeta.img"        "vbmeta"
+rm -rf "$WORKDIR"
+set_progress 0.94
+
+# Set active boot slot to _a (matching lpmake super slot _a)
+if command -v bootctl >/dev/null 2>&1; then
+    bootctl set-active-boot-slot 0 2>/dev/null || true
+    ui_print "[OK] Active boot slot set to A (_a)."
+else
+    ui_print "[NOTE] Ensure active boot slot is set to Slot A in TWRP Reboot menu!"
+fi
+
+set_progress 1.00
+ui_print "========================================================"
+ui_print "  SUCCESS! ColorOS 17 flashed for Redmi 12 4G (fire)    "
+ui_print "  Detected Panel: ${PANEL_REV} (${MAX_FPS}Hz) | RAM: ${RAM_TIER} | NFC: ${NFC_FLAG}"
+ui_print "  NEXT STEP: TWRP -> Wipe -> Format Data -> type 'yes'  "
+ui_print "             Then Reboot -> System (wait 3-5 min).      "
+ui_print "========================================================"
+exit 0

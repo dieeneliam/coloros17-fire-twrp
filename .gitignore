@@ -1,0 +1,16 @@
+# Local research clones, proprietary OEM downloads, and build outputs (never commit/redistribute)
+refs/
+downloads/
+work/
+work_build/
+out_release/
+vendor/
+*.img
+*.zip
+*.tgz
+*.bin
+*.bak
+*.orig
+__pycache__/
+*.pyc
+*.7z*

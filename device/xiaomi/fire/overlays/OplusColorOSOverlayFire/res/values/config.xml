@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (C) 2026 ColorOS 17 Port Project for Xiaomi Redmi 12 4G (fire)
+  SPDX-License-Identifier: Apache-2.0
+
+  Hardware-accurate overlay aligning OPPO Reno 14 ColorOS 17 UI with
+  Xiaomi Redmi 12 4G (fire) 6.79" 1080x2460 90Hz IPS LCD & side capacitive FP.
+-->
+<resources>
+    <!-- 90Hz peak / 60Hz adaptive IPS LCD -->
+    <integer name="config_defaultRefreshRate">0</integer>
+    <integer name="config_defaultPeakRefreshRate">90</integer>
+
+    <!-- IPS LCD honesty: disable true AMOLED Always-On Display to prevent backlight drain/heat -->
+    <bool name="config_dozeAlwaysOnDisplayAvailable">false</bool>
+    <bool name="config_dozeAlwaysOnEnabled">false</bool>
+    <bool name="config_dozeAfterScreenOff">false</bool>
+
+    <!-- Exact fire center punch-hole cutout (1080x2460 @ 440 dpi) -->
+    <string name="config_mainBuiltInDisplayCutout">M 0,0 H -35 V 104 H 35 V 0 H 0 Z</string>
+    <bool name="config_fillMainBuiltInDisplayCutout">false</bool>
+
+    <!-- Side-mounted capacitive fingerprint sensor (Goodix / FPC) -->
+    <string-array name="config_biometric_sensors" translatable="false">
+        <item>0:2:15</item>
+    </string-array>
+
+    <!-- Smooth Reno 14 UI transitions & blur support -->
+    <bool name="config_enableWallpaperService">true</bool>
+    <bool name="config_deviceSupportsHighPerfTransitions">true</bool>
+    <bool name="config_pinnerHomeApp">true</bool>
+
+    <!-- Dual SIM + VoLTE / VoWiFi (MTK IMS AIDL) -->
+    <integer name="config_num_physical_slots">2</integer>
+    <bool name="config_carrier_volte_available">true</bool>
+    <bool name="config_carrier_wfc_ims_available">true</bool>
+
+    <!-- Thermal safety ceiling (58.0 C) -->
+    <integer name="config_shutdownBatteryTemperature">580</integer>
+</resources>

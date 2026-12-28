@@ -1,0 +1,44 @@
+#
+# Copyright (C) 2026 ColorOS 17 Port Project for Xiaomi Redmi 12 4G (fire)
+# SPDX-License-Identifier: Apache-2.0
+#
+# ColorOS 17 runtime init hooks for Xiaomi Redmi 12 4G (fire):
+#  - Runs universal hardware/display/NFC/RAM auto-detection early in boot
+#  - Preserves Helio G88 (MT6768) CPU/GPU/thermal efficiency with 90Hz UI responsiveness
+#
+
+on early-init
+    # Ensure ColorOS 17 mount/symlink directories are accessible
+    mkdir /mnt/oplus 0755 root root
+
+on early-boot
+    chmod 0444 /sys/devices/platform/soc/14000000.dispsys_config/panel_info
+    chown system system /sys/devices/platform/soc/14000000.dispsys_config/panel_info
+    start vendor.coloros_fire_hw
+
+on post-fs-data
+    # ColorOS 17 persistent runtime directories (no unlabelled data)
+    mkdir /data/oplus 0771 system system
+    mkdir /data/oplus/os 0771 system system
+    mkdir /data/oplus/multimedia 0771 media system
+    mkdir /data/oplus/battery 0771 system system
+    mkdir /data/oplus/uxicons 0771 system system
+
+on property:sys.boot_completed=1
+    # Helio G88 (2x Cortex-A75 + 6x Cortex-A55) balanced 90Hz UI & standby governor tuning
+    write /sys/devices/system/cpu/cpufreq/policy0/scaling_governor schedutil
+    write /sys/devices/system/cpu/cpufreq/policy6/scaling_governor schedutil
+    # Keep Mali-G52 MC2 responsive without forcing max clock (prevents thermal throttling)
+    write /proc/gpufreq/gpufreq_opp_freq 0
+    # Configure ZRAM swappiness for ColorOS 17 multitasking on eMMC 5.1
+    write /proc/sys/vm/swappiness 100
+    write /proc/sys/vm/page-cluster 0
+    write /proc/sys/vm/vfs_cache_pressure 100
+
+service vendor.coloros_fire_hw /vendor/bin/init.coloros_fire_hw.sh
+    class core
+    user root
+    group root system
+    oneshot
+    disabled
+    seclabel u:r:coloros_fire_hw_init:s0

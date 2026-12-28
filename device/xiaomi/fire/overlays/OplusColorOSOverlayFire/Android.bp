@@ -1,0 +1,9 @@
+//
+// Copyright (C) 2026 ColorOS 17 Port Project for Xiaomi Redmi 12 4G (fire)
+// SPDX-License-Identifier: Apache-2.0
+//
+
+runtime_resource_overlay {
+    name: "OplusColorOSOverlayFire",
+    product_specific: true,
+}

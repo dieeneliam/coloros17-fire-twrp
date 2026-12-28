@@ -1,0 +1,82 @@
+{
+  "target_device": "Xiaomi Redmi 12 4G (fire)",
+  "platform": "mt6768 (MediaTek Helio G88 / MT6769H)",
+  "kernel_architecture": "GKI 6.6 (android15-6.6)",
+  "stock_firmware_baseline": {
+    "eea_stable": {
+      "version": "OS2.0.214.0.VMXEUXM",
+      "android": "15.0",
+      "kernel": "6.6.58-android15-8 (GKI)",
+      "date": "2026-10-22",
+      "recovery_url": "https://cdnorg.d.miui.com/OS2.0.214.0.VMXEUXM/fire_eea_global-ota_full-OS2.0.214.0.VMXEUXM-user-15.0-87578c62fd.zip",
+      "recovery_md5": "87578c62fdb5debf2be62f8ba0e3e2ea",
+      "fastboot_url": "https://cdnorg.d.miui.com/OS2.0.214.0.VMXEUXM/fire_eea_global_images_OS2.0.214.0.VMXEUXM_20261022.0000.00_15.0_eea_788fd540fe.tgz",
+      "fastboot_md5": "788fd540fe6cdbab41e3e9605644dcd2"
+    },
+    "global_stable": {
+      "version": "OS2.0.210.0.VMXMIXM",
+      "android": "15.0",
+      "kernel": "6.6.58-android15-8 (GKI)",
+      "date": "2026-09-16",
+      "recovery_url": "https://cdnorg.d.miui.com/OS2.0.210.0.VMXMIXM/fire_global-ota_full-OS2.0.210.0.VMXMIXM-user-15.0-d93a260097.zip",
+      "recovery_md5": "d93a26009794c644bf2e501a3041af4c",
+      "fastboot_url": "https://cdnorg.d.miui.com/OS2.0.210.0.VMXMIXM/fire_global_images_OS2.0.210.0.VMXMIXM_20260916.0000.00_15.0_global_4b0edfd9d1.tgz",
+      "fastboot_md5": "4b0edfd9d1ef02283788a835241bc67b"
+    }
+  },
+  "boot_image_layout": {
+    "header_version": 3,
+    "kernel_base": "0x40078000",
+    "pagesize": 4096,
+    "kernel_offset": "0x00008000",
+    "ramdisk_offset": "0x07c08000",
+    "second_offset": "0xbff88000",
+    "tags_offset": "0x0bc08000",
+    "dtb_offset": "0x0bc08000",
+    "boot_partition_size_bytes": 134217728,
+    "vendor_boot_partition_size_bytes": 67108864,
+    "dtbo_partition_size_bytes": 8388608,
+    "super_partition_size_bytes": 9130336256,
+    "dynamic_group_name": "mediatek_dynamic_partitions",
+    "dynamic_group_max_bytes": 9126141952
+  },
+  "why_gki_6_6_matters_for_android_17": [
+    "Native eBPF ringbuf + netbpfload + BpfHandler compatibility (Android 17 requires kernel >= 5.10, officially 6.1/6.6).",
+    "Native close_range(CLOSE_RANGE_CLOEXEC) syscall (Wi-Fi hotspot dnsmasq and IPv6 clatd work unmodified).",
+    "Native EROFS LZ4HC decompression support for fitting full Reno 14 ColorOS 17 into fire's 8.50 GiB super partition.",
+    "Native PSI (Pressure Stall Information), F2FS inlinecrypt, ZRAM LZ4, and modern AIDL Radio v3 / IMS v2 / PQ v7 vendor HALs."
+  ],
+  "universal_display_modules_vendor_ramdisk": [
+    "mtk_panel_ext.ko",
+    "mtk_disp_notify.ko",
+    "drm_display_helper.ko",
+    "dsi_panel-m19a-36-02-0a-dsc-vdo.ko",
+    "dsi_panel-m19a-42-03-0b-dsc-vdo.ko",
+    "dsi_panel-m19a-42-03-0c-dsc-vdo.ko",
+    "dsi_panel-m19a-42-03-0d-dsc-vdo.ko",
+    "panel-sc-nt36672c-vdo-90hz-6382.ko",
+    "panel-hx83112b-auo-vdo-60hz-rt5081.ko",
+    "panel-hx83112b-auo-cmd-60hz-rt5081.ko",
+    "panel-td4320-fhdp-dsi-vdo-auo-rt5081.ko",
+    "pwm-mtk-disp.ko",
+    "leds-mtk-disp.ko",
+    "xiaomi_usb_touch_notifier.ko"
+  ],
+  "critical_hardware_modules_vendor_dlkm": [
+    "ged.ko",
+    "fpsgo.ko",
+    "mtk_fpsgo.ko",
+    "fts_8720.ko",
+    "xiaomi_touch.ko",
+    "touch_boost.ko",
+    "mtk_ioctl_touch_boost.ko",
+    "gf_spi_tee.ko",
+    "ccci_md_all.ko",
+    "bt_drv_connac1x.ko",
+    "gps_drv_stp.ko",
+    "camera_isp_4_t.ko",
+    "CPU_DVFS.ko",
+    "cpufreq_sugov_ext.ko"
+  ],
+  "legacy_4_19_warning": "MIUI 14 / HyperOS 1.0 stock firmware uses legacy Linux 4.19 (Boot Header v2, no vendor_boot). Users MUST be on stock HyperOS 2.0 (Android 15, GKI 6.6) firmware before flashing ColorOS 17."
+}
