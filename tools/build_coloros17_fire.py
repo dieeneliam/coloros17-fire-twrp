@@ -168,21 +168,34 @@ def scrub_donor_identity_prop(prop_path: Path) -> None:
     prop_path.write_text(txt, encoding="utf-8")
 
 
-def patch_vbmeta_disable_verity(src_img: Path, dst_img: Path) -> Path:
-    """Patch AVB0 vbmeta flags to 0x03 (HASHTREE_DISABLED | VERIFICATION_DISABLED) for unlocked custom ROM boot."""
-    data = bytearray(src_img.read_bytes())
-    if len(data) >= 128 and data[0:4] == b"AVB0":
-        old_flags = struct.unpack(">I", data[120:124])[0]
-        new_flags = old_flags | 0x03
-        data[120:124] = struct.pack(">I", new_flags)
-        dst_img.parent.mkdir(parents=True, exist_ok=True)
-        dst_img.write_bytes(data)
-        print(f"[AVB] Patched {src_img.name} flags 0x{old_flags:02x} -> 0x{new_flags:02x}")
-        return dst_img
-    # If not an AVB0 image (e.g. unit-test placeholder), pass through untouched
+def build_unsigned_vbmeta_disable_verity(dst_img: Path, size: int = 4096) -> Path:
+    """Build a 100% spec-compliant unsigned empty AVB 1.2 vbmeta image (avbtool make_vbmeta_image --flags 3).
+
+    Never mutate flags inside a signed AVB image (algo!=0, auth_sz>0): MediaTek lk and libavb
+    reject any signed vbmeta whose header SHA-256 no longer matches its RSA authentication block.
+    """
+    pad_size = max(4096, size)
+    hdr = bytearray(pad_size)
+    # AvbVBMetaImageHeader (256 bytes, big-endian)
+    hdr[0:4] = b"AVB0"
+    struct.pack_into(">II", hdr, 4, 1, 0)         # required_libavb_version = 1.0
+    struct.pack_into(">QQ", hdr, 12, 0, 0)        # auth_data_block_size=0, aux_data_block_size=0
+    struct.pack_into(">I", hdr, 28, 0)            # algorithm_type = AVB_ALGORITHM_TYPE_NONE (0)
+    struct.pack_into(">Q", hdr, 112, 0)           # rollback_index = 0
+    struct.pack_into(">I", hdr, 120, 0x03)        # flags = HASHTREE_DISABLED | VERIFICATION_DISABLED
+    struct.pack_into(">I", hdr, 124, 0)           # rollback_index_location = 0
+    rel = b"avbtool 1.2.0"
+    hdr[128:128 + len(rel)] = rel
     dst_img.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(src_img, dst_img)
+    dst_img.write_bytes(hdr)
+    print(f"[AVB] Generated clean unsigned {dst_img.name} ({pad_size} bytes, algo=0, auth_sz=0, flags=0x03)")
     return dst_img
+
+
+def patch_vbmeta_disable_verity(src_img: Path, dst_img: Path) -> Path:
+    """Replace signed OEM vbmeta with a valid unsigned AVB 1.2 flags=0x03 image of matching size."""
+    src_len = src_img.stat().st_size if src_img.exists() else 4096
+    return build_unsigned_vbmeta_disable_verity(dst_img, size=max(4096, src_len))
 
 
 def verify_super_budget(images: dict[str, Path]) -> int:
@@ -374,24 +387,23 @@ def build_combined_file_contexts(
     prod_fc = (prod_dir / "etc" / "selinux" / "product_file_contexts") if prod_dir else (work_sys / "system" / "product" / "etc" / "selinux" / "product_file_contexts")
 
     if plat_fc.exists():
-        chunks = [plat_fc.read_text(encoding="utf-8", errors="ignore")]
-        if sysext_fc.exists():
-            chunks.append(sysext_fc.read_text(encoding="utf-8", errors="ignore"))
-        if prod_fc.exists():
-            chunks.append(prod_fc.read_text(encoding="utf-8", errors="ignore"))
-        # Append OPlus my_* & fire ColorOS 17 fallback contexts so zero files land as `unlabeled`
-        extra_rules = [
-            "# ColorOS 17 consolidated /my_* and fire universal init contexts",
+        # Put base fallback rules FIRST (standard Android file_contexts order) so specific plat/system_ext/product labels always win
+        base_rules = [
+            "# Base fallback contexts for rootfs and consolidated ColorOS 17 /my_* partitions",
             "/ u:object_r:rootfs:s0",
             "/system(/.*)? u:object_r:system_file:s0",
             "/system_ext(/.*)? u:object_r:system_file:s0",
             "/product(/.*)? u:object_r:system_file:s0",
-            "/system_ext/bin/init\\.coloros_fire_hw\\.sh u:object_r:system_file:s0",
         ]
         for op in OPLUS_SUBPARTITIONS:
-            extra_rules.append(f"/{op}(/.*)? u:object_r:system_file:s0")
-            extra_rules.append(f"/system/{op}(/.*)? u:object_r:system_file:s0")
-        chunks.append("\n".join(extra_rules) + "\n")
+            base_rules.append(f"/{op}(/.*)? u:object_r:system_file:s0")
+            base_rules.append(f"/system/{op}(/.*)? u:object_r:system_file:s0")
+        chunks = ["\n".join(base_rules) + "\n", plat_fc.read_text(encoding="utf-8", errors="ignore")]
+        if sysext_fc.exists():
+            chunks.append(sysext_fc.read_text(encoding="utf-8", errors="ignore"))
+        if prod_fc.exists():
+            chunks.append(prod_fc.read_text(encoding="utf-8", errors="ignore"))
+        chunks.append("/system_ext/bin/init\\.coloros_fire_hw\\.sh u:object_r:system_file:s0\n")
         fc_path.write_text("\n".join(chunks), encoding="utf-8")
         fs_path.write_text("/ 0 0 0755\n", encoding="utf-8")
         print(f"[SELINUX] Built authentic Android 17 + ColorOS 17 file_contexts -> {fc_path}")
@@ -672,7 +684,7 @@ def main() -> int:
     for extra in ("boot.img", "init_boot.img", "vendor_boot.img", "dtbo.img", "vbmeta.img", "vbmeta_system.img", "vbmeta_vendor.img"):
         ep = args.fire_vendor_dir / extra
         if ep.exists():
-            if extra in ("vbmeta.img", "vbmeta_system.img"):
+            if extra in ("vbmeta.img", "vbmeta_system.img", "vbmeta_vendor.img"):
                 boot_images[extra] = patch_vbmeta_disable_verity(ep, vbmeta_dir / extra)
             else:
                 boot_images[extra] = ep

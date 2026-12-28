@@ -5,7 +5,7 @@ Universal device tree, GKI 6.6 kernel configuration, automatic display/RAM/NFC h
 ## Download (Universal TWRP-Flashable ZIP — Fast Single-Pass Sideload)
 - **Full TWRP ZIP (`5.46 GiB`, single file):** [ColorOS17-Reno14-fire-universal-TWRP-v1.0-reno14-PLA110-17.0.1.200-fire.zip (Google Drive)](https://drive.google.com/file/d/1uV8yeibIhenaVeq2eazVxo7p8qkGM9vR/view)
 - **Drive Folder (`ZIP` + `SHA256SUMS.txt` + `RELEASE_NOTES.md`):** [ColorOS17-Redmi12-4G-fire-TWRP](https://drive.google.com/drive/folders/1MFYosXGA6h0yPBN0l0ED2By4FLBuGIPD)
-- **SHA-256:** `00f6dca362ecf1a1b842e6a79b42a5231b8667a1a5d6eae765f5aaf55fb83f16`
+- **SHA-256:** `4fd8adbb57d1f9c3ce498e48776f5ecbc395b618a4087986e9c0558c0ae31631`
 - **Flash Method:** Flash in **TWRP / OrangeFox Recovery** (or `adb sideload`, NOT Magisk), then **Wipe → Format Data → `yes`**. See [Installation & Recovery Guide](docs/INSTALLATION_AND_RECOVERY.md).
 
 ## Verified Architecture Highlights

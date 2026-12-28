@@ -188,6 +188,14 @@ def test_full_twrp_zip_build_and_installer() -> None:
             assert "pre-device=fire" in meta
             m = json.loads(zf.read("coloros17_fire_manifest.json"))
             assert_eq(m["hardware_verified_on_device"], False, "honest on-device flag")
+            # Verify vbmeta.img is a valid unsigned AVB 1.2 image (never a broken signed AVB!)
+            import struct as _st
+            vb = zf.read("images/vbmeta.img")
+            assert vb[0:4] == b"AVB0", "vbmeta.img missing AVB0 magic"
+            auth_sz, aux_sz = _st.unpack(">QQ", vb[12:28])
+            algo, = _st.unpack(">I", vb[28:32])
+            flags, = _st.unpack(">I", vb[120:124])
+            assert (auth_sz, aux_sz, algo, flags) == (0, 0, 0, 3), f"Invalid vbmeta header: {(auth_sz, aux_sz, algo, flags)}"
 
         # Run REAL update-binary in dry-run mode against the REAL generated TWRP ZIP!
         (td_p / "cmdline_fire").write_text("bootopt=64S3 lcm=1-dsi_panel_m19a_42_03_0c_dsc_vdo androidboot.board_id=S98029AA1\n")

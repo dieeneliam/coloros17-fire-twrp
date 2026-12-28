@@ -13,7 +13,7 @@
 ## Download (Single Ready-to-Flash TWRP ZIP — Fast Sideload)
 - **Full TWRP ZIP (`5.46 GiB`, single file — do NOT extract):** [ColorOS17-Reno14-fire-universal-TWRP-v1.0-reno14-PLA110-17.0.1.200-fire.zip (Google Drive)](https://drive.google.com/file/d/1uV8yeibIhenaVeq2eazVxo7p8qkGM9vR/view)
 - **Release Folder:** [ColorOS17-Redmi12-4G-fire-TWRP (Google Drive)](https://drive.google.com/drive/folders/1MFYosXGA6h0yPBN0l0ED2By4FLBuGIPD)
-- **Expected SHA-256:** `00f6dca362ecf1a1b842e6a79b42a5231b8667a1a5d6eae765f5aaf55fb83f16`
+- **Expected SHA-256:** `4fd8adbb57d1f9c3ce498e48776f5ecbc395b618a4087986e9c0558c0ae31631`
 
 *(Optional SHA-256 verification before flashing)*:
 - **Windows (PowerShell):**
