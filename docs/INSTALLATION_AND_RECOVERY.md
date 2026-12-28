@@ -8,9 +8,14 @@
    - *Why?* MIUI 14 / HyperOS 1.0 use legacy Linux 4.19 without `vendor_boot`. HyperOS 2.0 upgrades `fire`'s GPT to **GKI 6.6 + `vendor_boot` (64 MiB)** required by Android 17 / ColorOS 17.
 2. **TWRP or OrangeFox Recovery** built for `fire` HyperOS 2.0 (`vendor_boot` <= 64 MiB).
 3. **Mandatory Backup:** Back up `nvram`, `nvdata`, `nvcfg`, `persist`, `protect1`, `protect2`, and `proinfo` via `mtkclient` or TWRP before flashing, and keep a stock HyperOS 2.0 fastboot `.tgz` on your PC.
-4. **Storage Format:** Because the extracted ColorOS 17 TWRP ZIP is **6.66 GiB** (> 4 GB FAT32 limit), place it on **internal storage** (before Wipe), an **exFAT microSD card**, or an **exFAT USB-OTG drive**.
+4. **Storage Format:** Because the ColorOS 17 TWRP ZIP is **6.66 GiB** (> 4 GB FAT32 limit), place it on **internal storage** (before Wipe), an **exFAT microSD card**, or an **exFAT USB-OTG drive**.
 
-## 1.5 Reassembling the 4-Part GitHub Release Archive Using 7-Zip
+## Download
+- **Direct Full TWRP ZIP (`6.66 GiB`):** [ColorOS17-Reno14-fire-universal-TWRP-v1.0-reno14-PLA110-17.0.1.200-fire.zip (Google Drive)](https://drive.google.com/file/d/1uV8yeibIhenaVeq2eazVxo7p8qkGM9vR/view)
+- **Release Folder:** [ColorOS17-Redmi12-4G-fire-TWRP (Google Drive)](https://drive.google.com/drive/folders/1MFYosXGA6h0yPBN0l0ED2By4FLBuGIPD)
+- **Expected SHA-256:** `55fdef40e7415c4c7a3de422a1ca87b5ac75c06f56fdbe9d55385d0fff088d43`
+
+## 1.5 Reassembling a 4-Part Split Archive Using 7-Zip (If Using Split `.7z` Parts)
 Because GitHub Releases limits each file to 2 GiB, the release is split into 4 store-mode `.7z` volumes (`*.7z.001` through `*.7z.004`). **Download all 4 parts into the exact same folder first**, then extract **only `.7z.001`** (7-Zip automatically stitches `.002`–`.004` and verifies CRC32):
 
 - **Windows (7-Zip GUI):**

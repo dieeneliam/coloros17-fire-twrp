@@ -2,6 +2,12 @@
 
 Universal device tree, GKI 6.6 kernel configuration, automatic display/RAM/NFC hardware patcher, and automated EROFS porting pipeline for running **full OPPO ColorOS 17 (Android 17)** from **OPPO Reno 14 5G** on **ALL Xiaomi Redmi 12 4G (`fire`)** hardware variants.
 
+## Download (Universal TWRP-Flashable ZIP)
+- **Full TWRP ZIP (`6.66 GiB`):** [ColorOS17-Reno14-fire-universal-TWRP-v1.0-reno14-PLA110-17.0.1.200-fire.zip (Google Drive)](https://drive.google.com/file/d/1uV8yeibIhenaVeq2eazVxo7p8qkGM9vR/view)
+- **Drive Folder (`ZIP` + `SHA256SUMS.txt` + `RELEASE_NOTES.md`):** [ColorOS17-Redmi12-4G-fire-TWRP](https://drive.google.com/drive/folders/1MFYosXGA6h0yPBN0l0ED2By4FLBuGIPD)
+- **SHA-256:** `55fdef40e7415c4c7a3de422a1ca87b5ac75c06f56fdbe9d55385d0fff088d43`
+- **Flash Method:** Flash in **TWRP / OrangeFox Recovery** (NOT Magisk), then **Wipe → Format Data → `yes`**. See [Installation & Recovery Guide](docs/INSTALLATION_AND_RECOVERY.md).
+
 ## Verified Architecture Highlights
 - **Target Device:** Xiaomi Redmi 12 4G (`fire`, MediaTek Helio G88 `MT6768`, Mali-G52 MC2, 90Hz IPS LCD) — **NOT Redmi 12 5G (`sky`)**.
 - **Stock Firmware Breakthrough:** Redmi 12 4G stock **HyperOS 2.0** (`OS2.0.214.0.VMXEUXM` / `OS2.0.210.0.VMXMIXM`, Android 15) ships **GKI Linux 6.6.58 (`android15-6.6`)**, Boot Header v3 (`vendor_boot` 64 MiB), and modern AIDL Radio v3 / IMS v2 / PQ v7 HALs — natively satisfying Android 17's kernel/eBPF/EROFS/`close_range()` requirements without Linux 4.19 hacks.
