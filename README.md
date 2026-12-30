@@ -2,10 +2,10 @@
 
 Universal device tree, GKI 6.6 kernel configuration, automatic display/RAM/NFC hardware patcher, and automated EROFS porting pipeline for running **full OPPO ColorOS 17 (Android 17)** from **OPPO Reno 14 5G** on **ALL Xiaomi Redmi 12 4G (`fire`)** hardware variants.
 
-## Download (Universal TWRP-Flashable ZIP — Fast Single-Pass Sideload)
-- **Full TWRP ZIP (`5.46 GiB`, single file):** [ColorOS17-Reno14-fire-universal-TWRP-v1.0-reno14-PLA110-17.0.1.200-fire.zip (Google Drive)](https://drive.google.com/file/d/1uV8yeibIhenaVeq2eazVxo7p8qkGM9vR/view)
+## Download (Universal TWRP-Flashable ZIP — v2.0 Boot-Fixed & Fast Sideload)
+- **Full TWRP ZIP (`4.07 GiB`, single file):** [ColorOS17-fire-universal-TWRP-v2.0-xgsi-PLG110-17.0.1.201.zip (Google Drive)](https://drive.google.com/file/d/1uV8yeibIhenaVeq2eazVxo7p8qkGM9vR/view)
 - **Drive Folder (`ZIP` + `SHA256SUMS.txt` + `RELEASE_NOTES.md`):** [ColorOS17-Redmi12-4G-fire-TWRP](https://drive.google.com/drive/folders/1MFYosXGA6h0yPBN0l0ED2By4FLBuGIPD)
-- **SHA-256:** `4fd8adbb57d1f9c3ce498e48776f5ecbc395b618a4087986e9c0558c0ae31631`
+- **SHA-256:** `10bae2c8ec29c6834821ba0b3d1b3bfc5ff3a658ea47965c7f81feb66c868ce4`
 - **Flash Method:** Flash in **TWRP / OrangeFox Recovery** (or `adb sideload`, NOT Magisk), then **Wipe → Format Data → `yes`**. See [Installation & Recovery Guide](docs/INSTALLATION_AND_RECOVERY.md).
 
 ## Verified Architecture Highlights

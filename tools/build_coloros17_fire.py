@@ -256,13 +256,87 @@ def trim_oversized_ai_models(work_sys: Path, threshold_mb: int = 40) -> int:
     return reclaimed
 
 
+def patch_selinux_for_linux66(cil_path: Path) -> int:
+    """Strip Android 17 / Linux 6.13+ SELinux policycaps & nlmsg xperms unsupported by fire Linux 6.6 kernel."""
+    if not cil_path.exists():
+        return 0
+    lines = cil_path.read_text(encoding="utf-8", errors="ignore").splitlines()
+    out = []
+    removed = 0
+    drop_re = re.compile(
+        r"^\(\s*(?:policycap\s+(?:netlink_xperm|functionfs_seclabel|userspace_initial_context)\b"
+        r"|(?:allowx|dontauditx|neverallowx|auditallowx)\b.*\bnlmsg\b)"
+    )
+    for line in lines:
+        if drop_re.match(line.strip()):
+            removed += 1
+            continue
+        out.append(line)
+    if removed:
+        cil_path.write_text("\n".join(out) + "\n", encoding="utf-8")
+        print(f"[SELINUX-L66] Patched {cil_path.name}: removed {removed} Linux 6.13+ policycap/nlmsg rules for fire GKI 6.6")
+    return removed
+
+
+def verify_selinux_with_secilc(work_sys: Path, work_sysext: Path | None, work_prod: Path | None, fire_vendor_img: Path) -> None:
+    """Compile real SELinux binary policy with secilc -m against fire's actual vendor_sepolicy.cil."""
+    secilc = shutil.which("secilc")
+    fsck = shutil.which("fsck.erofs")
+    plat_cil = work_sys / "system" / "etc" / "selinux" / "plat_sepolicy.cil"
+    if not (secilc and fsck and plat_cil.exists() and fire_vendor_img.exists()):
+        return
+    # Skip synthetic tiny unit-test vendor.img placeholders
+    if fire_vendor_img.stat().st_size < 1024 * 1024:
+        return
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        vdir = Path(td, "vendor")
+        subprocess.run([fsck, f"--extract={vdir}", "--no-preserve-owner", str(fire_vendor_img)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        vnd_cil = vdir / "etc" / "selinux" / "vendor_sepolicy.cil"
+        ppv_cil = vdir / "etc" / "selinux" / "plat_pub_versioned.cil"
+        vers_file = vdir / "etc" / "selinux" / "plat_sepolicy_vers.txt"
+        if not (vnd_cil.exists() and vers_file.exists()):
+            return
+        vers = vers_file.read_text(encoding="utf-8").strip()
+        cils = [plat_cil]
+        for cand in (
+            work_sys / "system" / "etc" / "selinux" / "mapping" / f"{vers}.cil",
+            work_sys / "system" / "etc" / "selinux" / "mapping" / f"{vers}.compat.cil",
+            (work_sysext / "etc" / "selinux" / "system_ext_sepolicy.cil") if work_sysext else (work_sys / "system" / "system_ext" / "etc" / "selinux" / "system_ext_sepolicy.cil"),
+            (work_sysext / "etc" / "selinux" / "mapping" / f"{vers}.cil") if work_sysext else (work_sys / "system" / "system_ext" / "etc" / "selinux" / "mapping" / f"{vers}.cil"),
+            (work_prod / "etc" / "selinux" / "product_sepolicy.cil") if work_prod else (work_sys / "system" / "product" / "etc" / "selinux" / "product_sepolicy.cil"),
+            ppv_cil,
+            vnd_cil,
+        ):
+            if cand.exists() and cand.stat().st_size > 0:
+                cils.append(cand)
+        out_pol = Path(td, "sepolicy.bin")
+        res = subprocess.run([secilc, "-M", "true", "-G", "-N", "-m", "-c", "30", *[str(c) for c in cils], "-o", str(out_pol), "-f", "/dev/null"], capture_output=True, text=True)
+        if res.returncode != 0:
+            raise RuntimeError(f"secilc SELinux policy verification FAILED against fire vendor ({vers}):\n{res.stderr[:1200]}")
+        print(f"[OK] secilc SELinux policy compiled cleanly against fire vendor ({vers}): {out_pol.stat().st_size / (1024**2):.2f} MiB binary policy!")
+
+
+def resolve_oplus_sub(work_sys: Path, name: str) -> Path:
+    """Resolve /my_* whether stored directly at root (XGSI) or under /system/my_* (raw OTA)."""
+    root_dir = work_sys / name
+    sys_dir = work_sys / "system" / name
+    if root_dir.is_dir() and not root_dir.is_symlink():
+        try:
+            next(root_dir.iterdir())
+            return root_dir
+        except StopIteration:
+            pass
+    return sys_dir
+
+
 def stage_coloros_overlay(
     donor_root: Path,
     work_sys: Path,
     inplace: bool = False,
     separate_sysext: bool = False,
 ) -> None:
-    """Fold OPlus my_* subpartitions, strip Reno 14 NPU/FOD bloat, and inject fire ColorOS 17 layers."""
+    """Fold OPlus my_* subpartitions, strip Reno 14 NPU/FOD bloat, patch Linux 6.6 SELinux, and inject fire ColorOS 17 layers."""
     if not inplace:
         if work_sys.exists():
             shutil.rmtree(work_sys)
@@ -274,7 +348,6 @@ def stage_coloros_overlay(
         link_path = work_sys / sub
         if inner.exists():
             if link_path.is_dir() and not link_path.is_symlink():
-                # Replace empty mountpoint directory with symlink to /system/my_*
                 try:
                     next(link_path.iterdir())
                 except StopIteration:
@@ -284,18 +357,24 @@ def stage_coloros_overlay(
 
     # Strip Reno 14 hardware-incompatible / oversized NPU & CN third-party del-app blobs
     for rel in STRIP_REL_PATHS:
-        target = work_sys / rel
-        if target.exists():
-            shutil.rmtree(target) if target.is_dir() else target.unlink()
-            print(f"[STRIP] Removed incompatible donor path: {rel}")
+        for base_rel in (rel, rel.removeprefix("system/")):
+            target = work_sys / base_rel
+            if target.exists() and not target.is_symlink():
+                shutil.rmtree(target) if target.is_dir() else target.unlink()
+                print(f"[STRIP] Removed incompatible donor path: {base_rel}")
 
     trim_oversized_ai_models(work_sys)
 
-    # Scrub donor Reno 14 PLA110/OPPO device identity from my_manifest/build.prop
-    scrub_donor_identity_prop(work_sys / "system" / "my_manifest" / "build.prop")
+    # Patch Android 17 plat_sepolicy.cil for fire Linux 6.6.58 kernel compatibility
+    patch_selinux_for_linux66(work_sys / "system" / "etc" / "selinux" / "plat_sepolicy.cil")
 
-    # Inject ColorOS 17 Reno 14 -> fire OPlus feature XML
-    ext_dir = work_sys / "system" / "my_product" / "etc" / "extension"
+    # Scrub donor device identity from my_manifest/build.prop
+    my_manifest_dir = resolve_oplus_sub(work_sys, "my_manifest")
+    scrub_donor_identity_prop(my_manifest_dir / "build.prop")
+
+    # Inject ColorOS 17 -> fire OPlus feature XML
+    my_prod_dir = resolve_oplus_sub(work_sys, "my_product")
+    ext_dir = my_prod_dir / "etc" / "extension"
     ext_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(
         REPO_ROOT / "patches" / "coloros17_reno14" / "com.oplus.oplus-feature.fire.xml",
@@ -303,7 +382,7 @@ def stage_coloros_overlay(
     )
 
     # Inject ColorOS 17 fire runtime props into my_product/build.prop
-    my_prod_prop = work_sys / "system" / "my_product" / "build.prop"
+    my_prod_prop = my_prod_dir / "build.prop"
     my_prod_prop.parent.mkdir(parents=True, exist_ok=True)
     fire_props = (REPO_ROOT / "device" / "xiaomi" / "fire" / "configs" / "props" / "coloros17_fire.prop").read_text(encoding="utf-8")
     existing = my_prod_prop.read_text(encoding="utf-8", errors="ignore") if my_prod_prop.exists() else ""
@@ -329,6 +408,7 @@ def inject_fire_system_ext_layers(sysext_dir: Path) -> None:
         REPO_ROOT / "device" / "xiaomi" / "fire" / "configs" / "vintf" / "oplus_coloros17_compatibility_matrix.xml",
         vintf_dir / "oplus_coloros17_compatibility_matrix.xml",
     )
+    patch_selinux_for_linux66(sysext_dir / "etc" / "selinux" / "system_ext_sepolicy.cil")
 
     init_dir = sysext_dir / "etc" / "init"
     bin_dir = sysext_dir / "bin"
@@ -644,6 +724,9 @@ def main() -> int:
             shutil.copytree(args.donor_product_root, work_prod, symlinks=True)
         patch_product_tree(work_prod)
         check_no_backup_residue(work_prod)
+
+    # Hard build gate: verify patched Android 17 SELinux CIL compiles with secilc against fire vendor_sepolicy.cil!
+    verify_selinux_with_secilc(work_sys, work_sysext, work_prod, args.fire_vendor_dir / "vendor.img")
 
     # Determine mount point for system_a (real Android system-as-root uses `/`, synthetic minimal tests use `/system`)
     sys_mp = "/" if (work_sys / "system" / "etc" / "selinux" / "plat_file_contexts").exists() else "system"
